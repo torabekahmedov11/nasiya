@@ -48,20 +48,26 @@ def get_calendar_keyboard(year: int = None, month: int = None, locale: str = 'uz
     
     return markup
 
-def get_pagination_keyboard(page: int, total_pages: int, search_term: str = None):
+def get_pagination_keyboard(page: int, total_pages: int, search_term: str = None, locale: str = 'uz_lat'):
     markup = InlineKeyboardMarkup()
+    nav_buttons = []
     
-    if total_pages > 1:
-        prefix = f"page_{search_term}_" if search_term else "page_none_"
+    term = search_term if search_term else "none"
+    
+    if page > 1:
+        text = "◀️ Oldingi" if locale == 'uz_lat' else "◀️ Олдинги"
+        nav_buttons.append(InlineKeyboardButton(text=text, callback_data=f"page_{term}_{page-1}"))
+    if page < total_pages:
+        text = "Keyingi ▶️" if locale == 'uz_lat' else "Кейинги ▶️"
+        nav_buttons.append(InlineKeyboardButton(text=text, callback_data=f"page_{term}_{page+1}"))
         
-        prev_p = page - 1 if page > 1 else 1
-        next_p = page + 1 if page < total_pages else total_pages
+    if nav_buttons:
+        markup.add(*nav_buttons)
         
-        markup.row(
-            InlineKeyboardButton(text="⬅️", callback_data=f"{prefix}{prev_p}"),
-            InlineKeyboardButton(text=f"{page}/{total_pages}", callback_data="ignore"),
-            InlineKeyboardButton(text="➡️", callback_data=f"{prefix}{next_p}")
-        )
+    if search_term == "overdue":
+        btn_text = "📨 Barchasiga SMS yuborish" if locale == 'uz_lat' else "📨 Барчасига СМС юбориш"
+        markup.add(InlineKeyboardButton(text=btn_text, callback_data="bulk_sms_overdue"))
+        
     return markup
 
 def get_debt_action_keyboard(debt_id: int, locale: str = 'uz_lat'):
