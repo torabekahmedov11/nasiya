@@ -22,6 +22,12 @@ class PayDebtState(StatesGroup):
 class SearchState(StatesGroup):
     waiting_for_term = State()
 
+class EditDebtState(StatesGroup):
+    waiting_for_name = State()
+    waiting_for_phone = State()
+    waiting_for_amount = State()
+    waiting_for_deadline = State()
+
 def get_user_store(user_id: int):
     with SessionLocal() as session:
         store = session.query(Store).filter_by(owner_id=user_id).first()
@@ -64,9 +70,45 @@ def show_debts_page(bot: TeleBot, chat_id: int, store_id: int, page: int = 1, se
             text += f"💰 Summa: {item.amount}\n"
             text += f"📅 Muddat: {item.deadline.strftime('%Y-%m-%d')} {is_overdue}\n"
             text += f"📝 Izoh: {item.description}\n"
-            text += f"ID: <code>/pay_{item.id}</code> (To'lov qilish uchun bosing)\n\n"
+            text += f"ID: <code>/pay_{item.id}</code> (Boshqarish uchun)\n\n"
             
         markup = get_pagination_keyboard(page, total_pages, search_term)
+        if edit_msg_id:
+            bot.edit_message_text(text, chat_id, edit_msg_id, reply_markup=markup, parse_mode="HTML")
+        else:
+            bot.send_message(chat_id, text, reply_markup=markup, parse_mode="HTML")
+
+def show_overdue_debts_page(bot: TeleBot, chat_id: int, store_id: int, page: int = 1, locale: str = 'uz_lat', edit_msg_id: int = None):
+    ITEMS_PER_PAGE = 20
+    offset = (page - 1) * ITEMS_PER_PAGE
+    
+    with SessionLocal() as session:
+        now = datetime.utcnow()
+        query = session.query(Debt).filter(Debt.store_id==store_id, Debt.status=='active', Debt.deadline < now)
+            
+        total_items = query.count()
+        total_pages = math.ceil(total_items / ITEMS_PER_PAGE) if total_items > 0 else 1
+        
+        items = query.order_by(Debt.deadline.asc()).offset(offset).limit(ITEMS_PER_PAGE).all()
+        
+        if not items:
+            text = "Muddat o'tgan qarzlar topilmadi." if locale == 'uz_lat' else "Муддати ўтган қарзлар топилмади."
+            if edit_msg_id:
+                bot.edit_message_text(text, chat_id, edit_msg_id)
+            else:
+                bot.send_message(chat_id, text)
+            return
+            
+        text = f"⚠️ Muddat o'tganlar (Sahifa {page}/{total_pages}):\n\n" if locale == 'uz_lat' else f"⚠️ Муддати ўтганлар (Саҳифа {page}/{total_pages}):\n\n"
+        
+        for idx, item in enumerate(items, 1):
+            text += f"<b>{idx}. {item.client_name}</b> ({item.client_phone})\n"
+            text += f"💰 Summa: {item.amount}\n"
+            text += f"📅 Muddat: {item.deadline.strftime('%Y-%m-%d')} ❌\n"
+            text += f"Boshqarish: <code>/pay_{item.id}</code>\n"
+            text += f"SMS Yuborish: <code>/sms_{item.id}</code>\n\n"
+            
+        markup = get_pagination_keyboard(page, total_pages, "overdue")
         if edit_msg_id:
             bot.edit_message_text(text, chat_id, edit_msg_id, reply_markup=markup, parse_mode="HTML")
         else:
@@ -94,20 +136,26 @@ def register_handlers(bot: TeleBot):
         with bot.retrieve_data(message.from_user.id, message.chat.id) as data:
             data['client_name'] = message.text
             
-        text = "Mijoz telefon raqamini kiriting (+998... formatida):" if store.locale == 'uz_lat' else "Мижоз телефон рақамини киритинг (+998... форматида):"
+        text = "Mijoz telefon raqamini kiriting (masalan: 971234567):" if store.locale == 'uz_lat' else "Мижоз телефон рақамини киритинг (масалан: 971234567):"
         bot.send_message(message.chat.id, text)
         bot.set_state(message.from_user.id, AddDebtState.waiting_for_phone, message.chat.id)
 
     @bot.message_handler(state=AddDebtState.waiting_for_phone)
     def process_debt_phone(message: Message):
         store, _ = get_user_store(message.from_user.id)
-        if not message.text.startswith('+998') or len(message.text) != 13:
-            text = "Raqam noto'g'ri. Iltimos +998 bilan boshlanuvchi 13 ta belgidan iborat raqam kiriting." if store.locale == 'uz_lat' else "Рақам нотўғри. Илтимос +998 билан бошланувчи 13 та белгидан иборат рақам киритинг."
+        
+        phone = message.text.replace(' ', '').replace('+', '')
+        if phone.startswith('998') and len(phone) == 12:
+            phone = '+' + phone
+        elif len(phone) == 9 and phone.isdigit():
+            phone = '+998' + phone
+        else:
+            text = "Raqam noto'g'ri. Iltimos 9 xonali (masalan: 971234567) telefon raqam kiriting." if store.locale == 'uz_lat' else "Рақам нотўғри. Илтимос 9 хонали (масалан: 971234567) телефон рақам киритинг."
             bot.send_message(message.chat.id, text)
             return
             
         with bot.retrieve_data(message.from_user.id, message.chat.id) as data:
-            data['client_phone'] = message.text
+            data['client_phone'] = phone
             
         text = "Qarz summasini kiriting (faqat raqam):" if store.locale == 'uz_lat' else "Қарз суммасини киритинг (фақат рақам):"
         bot.send_message(message.chat.id, text)
@@ -186,6 +234,12 @@ def register_handlers(bot: TeleBot):
         if not store: return
         show_debts_page(bot, message.chat.id, store.id, page=1, locale=store.locale)
 
+    @bot.message_handler(func=lambda msg: msg.text in ["⚠️ Muddat o'tganlar", "⚠️ Муддати ўтганлар"])
+    def list_overdue(message: Message):
+        store, _ = get_user_store(message.from_user.id)
+        if not store: return
+        show_overdue_debts_page(bot, message.chat.id, store.id, page=1, locale=store.locale)
+
     @bot.callback_query_handler(func=lambda call: call.data.startswith('page_'))
     def process_pagination(callback: CallbackQuery):
         store, _ = get_user_store(callback.from_user.id)
@@ -193,9 +247,12 @@ def register_handlers(bot: TeleBot):
         
         _, search_term, page = callback.data.split('_')
         page = int(page)
-        search = search_term if search_term != "none" else None
         
-        show_debts_page(bot, callback.message.chat.id, store.id, page=page, search_term=search, locale=store.locale, edit_msg_id=callback.message.message_id)
+        if search_term == "overdue":
+            show_overdue_debts_page(bot, callback.message.chat.id, store.id, page=page, locale=store.locale, edit_msg_id=callback.message.message_id)
+        else:
+            search = search_term if search_term != "none" else None
+            show_debts_page(bot, callback.message.chat.id, store.id, page=page, search_term=search, locale=store.locale, edit_msg_id=callback.message.message_id)
 
     @bot.message_handler(func=lambda msg: msg.text in ["🔍 Qidirish", "🔍 Қидириш"])
     def search_debts_start(message: Message):
@@ -236,8 +293,45 @@ def register_handlers(bot: TeleBot):
                 bot.send_message(message.chat.id, text)
                 return
                 
-            text = f"Mijoz: {debt.client_name}\nQarz miqdori: {debt.amount}\n\nQanday to'lov qilasiz?" if store.locale == 'uz_lat' else f"Мижоз: {debt.client_name}\nҚарз миқдори: {debt.amount}\n\nҚандай тўлов қиласиз?"
+            text = f"Mijoz: {debt.client_name}\nQarz miqdori: {debt.amount}\n\nQanday tahrirlaysiz yoki to'lov qilasiz?" if store.locale == 'uz_lat' else f"Мижоз: {debt.client_name}\nҚарз миқдори: {debt.amount}\n\nҚандай таҳрирлайсиз ёки тўлов қиласиз?"
             bot.send_message(message.chat.id, text, reply_markup=get_debt_action_keyboard(debt.id, store.locale))
+
+    @bot.message_handler(func=lambda msg: msg.text and msg.text.startswith('/sms_'))
+    def send_sms_to_client(message: Message):
+        from database.models import Tariff
+        store, role = get_user_store(message.from_user.id)
+        if not store: return
+        
+        try:
+            debt_id = int(message.text.split('_')[1])
+        except:
+            return
+            
+        with SessionLocal() as session:
+            db_store = session.query(Store).get(store.id)
+            tariff = session.query(Tariff).get(db_store.tariff_id) if db_store.tariff_id else None
+            
+            if not tariff or db_store.sms_used_this_month >= tariff.sms_limit:
+                text = "❌ Tarifingiz bo'yicha SMS limitingiz tugagan. Obunangizni yangilang yoki Premium ga o'ting." if store.locale == 'uz_lat' else "❌ Тарифингиз бўйича СМС лимитингиз тугаган."
+                bot.send_message(message.chat.id, text)
+                return
+                
+            debt = session.query(Debt).get(debt_id)
+            if not debt or debt.store_id != store.id:
+                return
+                
+            # SMS yuborish logikasi (Stub)
+            from services.eskiz import send_sms
+            is_sent = send_sms(debt.client_phone, f"Hurmatli {debt.client_name}, sizning do'kondan {debt.amount} so'm qarzingiz bor. Iltimos to'lovni amalga oshiring.")
+            
+            if is_sent:
+                db_store.sms_used_this_month += 1
+                session.commit()
+                text = f"✅ {debt.client_name} raqamiga xabar yuborildi."
+            else:
+                text = f"⚠️ Xabar yuborishda xatolik yuz berdi. Tugagan bo'lishi mumkin."
+                
+            bot.send_message(message.chat.id, text)
 
     @bot.callback_query_handler(func=lambda call: call.data.startswith('payfull_'))
     def process_full_payment(callback: CallbackQuery):
@@ -310,3 +404,117 @@ def register_handlers(bot: TeleBot):
             
         bot.delete_state(message.from_user.id, message.chat.id)
         bot.send_message(message.chat.id, text, reply_markup=get_main_keyboard(is_owner=(role=="owner"), locale=store.locale))
+
+    @bot.callback_query_handler(func=lambda call: call.data.startswith('editname_'))
+    def process_edit_name(callback: CallbackQuery):
+        store, _ = get_user_store(callback.from_user.id)
+        if not store: return
+        
+        debt_id = int(callback.data.split('_')[1])
+        bot.set_state(callback.from_user.id, EditDebtState.waiting_for_name, callback.message.chat.id)
+        with bot.retrieve_data(callback.from_user.id, callback.message.chat.id) as data:
+            data['edit_debt_id'] = debt_id
+            
+        text = "Yangi ismni kiriting:" if store.locale == 'uz_lat' else "Янги исмни киритинг:"
+        bot.edit_message_text(text, callback.message.chat.id, callback.message.message_id)
+
+    @bot.message_handler(state=EditDebtState.waiting_for_name)
+    def save_edit_name(message: Message):
+        store, role = get_user_store(message.from_user.id)
+        
+        with bot.retrieve_data(message.from_user.id, message.chat.id) as data:
+            debt_id = data.get('edit_debt_id')
+            
+        with SessionLocal() as session:
+            debt = session.query(Debt).get(debt_id)
+            if debt:
+                debt.client_name = message.text
+                session.commit()
+                text = "✅ Ism yangilandi." if store.locale == 'uz_lat' else "✅ Исм янгиланди."
+                bot.send_message(message.chat.id, text, reply_markup=get_main_keyboard(is_owner=(role=="owner"), locale=store.locale))
+        bot.delete_state(message.from_user.id, message.chat.id)
+        
+    @bot.callback_query_handler(func=lambda call: call.data.startswith('editphone_'))
+    def process_edit_phone(callback: CallbackQuery):
+        store, _ = get_user_store(callback.from_user.id)
+        if not store: return
+        
+        debt_id = int(callback.data.split('_')[1])
+        bot.set_state(callback.from_user.id, EditDebtState.waiting_for_phone, callback.message.chat.id)
+        with bot.retrieve_data(callback.from_user.id, callback.message.chat.id) as data:
+            data['edit_debt_id'] = debt_id
+            
+        text = "Yangi telefon raqamini kiriting (masalan 971234567):" if store.locale == 'uz_lat' else "Янги телефон рақамини киритинг (масалан 971234567):"
+        bot.edit_message_text(text, callback.message.chat.id, callback.message.message_id)
+
+    @bot.message_handler(state=EditDebtState.waiting_for_phone)
+    def save_edit_phone(message: Message):
+        store, role = get_user_store(message.from_user.id)
+        
+        phone = message.text.replace(' ', '').replace('+', '')
+        if phone.startswith('998') and len(phone) == 12:
+            phone = '+' + phone
+        elif len(phone) == 9 and phone.isdigit():
+            phone = '+998' + phone
+        else:
+            text = "Raqam noto'g'ri. Iltimos 9 xonali telefon raqam kiriting." if store.locale == 'uz_lat' else "Рақам нотўғри. Илтимос 9 хонали телефон рақам киритинг."
+            bot.send_message(message.chat.id, text)
+            return
+            
+        with bot.retrieve_data(message.from_user.id, message.chat.id) as data:
+            debt_id = data.get('edit_debt_id')
+            
+        with SessionLocal() as session:
+            debt = session.query(Debt).get(debt_id)
+            if debt:
+                debt.client_phone = phone
+                session.commit()
+                text = "✅ Telefon raqam yangilandi." if store.locale == 'uz_lat' else "✅ Телефон рақам янгиланди."
+                bot.send_message(message.chat.id, text, reply_markup=get_main_keyboard(is_owner=(role=="owner"), locale=store.locale))
+        bot.delete_state(message.from_user.id, message.chat.id)
+
+    @bot.callback_query_handler(func=lambda call: call.data.startswith('editamount_'))
+    def process_edit_amount(callback: CallbackQuery):
+        store, _ = get_user_store(callback.from_user.id)
+        if not store: return
+        
+        debt_id = int(callback.data.split('_')[1])
+        bot.set_state(callback.from_user.id, EditDebtState.waiting_for_amount, callback.message.chat.id)
+        with bot.retrieve_data(callback.from_user.id, callback.message.chat.id) as data:
+            data['edit_debt_id'] = debt_id
+            
+        text = "Yangi summani kiriting (raqamda):" if store.locale == 'uz_lat' else "Янги суммани киритинг (рақамда):"
+        bot.edit_message_text(text, callback.message.chat.id, callback.message.message_id)
+
+    @bot.message_handler(state=EditDebtState.waiting_for_amount)
+    def save_edit_amount(message: Message):
+        store, role = get_user_store(message.from_user.id)
+        
+        try:
+            amount = float(message.text)
+        except:
+            bot.send_message(message.chat.id, "❌ Faqat raqam kiriting." if store.locale == 'uz_lat' else "❌ Фақат рақам киритинг.")
+            return
+            
+        with bot.retrieve_data(message.from_user.id, message.chat.id) as data:
+            debt_id = data.get('edit_debt_id')
+            
+        with SessionLocal() as session:
+            debt = session.query(Debt).get(debt_id)
+            if debt:
+                debt.amount = amount
+                session.commit()
+                text = "✅ Summa yangilandi." if store.locale == 'uz_lat' else "✅ Сумма янгиланди."
+                bot.send_message(message.chat.id, text, reply_markup=get_main_keyboard(is_owner=(role=="owner"), locale=store.locale))
+        bot.delete_state(message.from_user.id, message.chat.id)
+        
+    # Deadline editing requires a bit of state logic because it uses the calendar, which we might not want to overcomplicate for V2 right now.
+    # Actually, to make it simple, we can just ask them to re-enter it, or show the calendar.
+    @bot.callback_query_handler(func=lambda call: call.data.startswith('editdeadline_'))
+    def process_edit_deadline(callback: CallbackQuery):
+        store, _ = get_user_store(callback.from_user.id)
+        if not store: return
+        debt_id = int(callback.data.split('_')[1])
+        
+        text = "Uzr, sanani tahrirlash funksiyasi yaqinda qo'shiladi. Qolgan tahrirlardan foydalanishingiz mumkin." if store.locale == 'uz_lat' else "Узр, санани таҳрирлаш функцияси яқинда қўшилади."
+        bot.answer_callback_query(callback.id, text, show_alert=True)

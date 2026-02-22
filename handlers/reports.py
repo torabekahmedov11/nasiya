@@ -5,7 +5,7 @@ from telebot import TeleBot
 from telebot.types import Message, InputFile
 
 from database.database import SessionLocal
-from database.models import Store, Debt
+from database.models import Store, Debt, Tariff
 from handlers.debts import get_user_store
 
 def register_handlers(bot: TeleBot):
@@ -16,9 +16,16 @@ def register_handlers(bot: TeleBot):
         if not store or role != "owner":
             return
             
-        bot.send_message(message.chat.id, "Hisobot tayyorlanmoqda..." if store.locale == 'uz_lat' else "Ҳисобот тайёрланмоқда...")
-        
         with SessionLocal() as session:
+            db_store = session.query(Store).get(store.id)
+            tariff = session.query(Tariff).get(db_store.tariff_id) if db_store.tariff_id else None
+            
+            if not tariff or tariff.name != 'premium':
+                text = "❌ CSV hisobot faqat Premium tarifida mavjud. Obuna menyusidan tarifingizni yangilang." if store.locale == 'uz_lat' else "❌ CSV ҳисобот фақат Премиум таърифида мавжуд. Обуна менюсидан таърифингизни янгиланг."
+                bot.send_message(message.chat.id, text)
+                return
+                
+            bot.send_message(message.chat.id, "Hisobot tayyorlanmoqda..." if store.locale == 'uz_lat' else "Ҳисобот тайёрланмоқда...")
             debts = session.query(Debt).filter_by(store_id=store.id).all()
             
         if not debts:

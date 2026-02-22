@@ -9,15 +9,15 @@ def get_main_keyboard(is_owner: bool = False, locale: str = 'uz_lat'):
     keyboard = ReplyKeyboardMarkup(resize_keyboard=True)
     if locale == 'uz_lat':
         keyboard.add(KeyboardButton(text="➕ Qarz qo'shish"), KeyboardButton(text="📋 Qarzlar ro'yxati"))
-        keyboard.add(KeyboardButton(text="🔍 Qidirish"))
+        keyboard.add(KeyboardButton(text="🔍 Qidirish"), KeyboardButton(text="⚠️ Muddat o'tganlar"))
         if is_owner:
-            keyboard.add(KeyboardButton(text="👥 Xodimlar"), KeyboardButton(text="⚙️ Sozlamalar"))
+            keyboard.add(KeyboardButton(text="👥 Xodimlar"), KeyboardButton(text="🌟 Obuna"))
             keyboard.add(KeyboardButton(text="📊 Hisobotlar (CSV)"))
     else:
         keyboard.add(KeyboardButton(text="➕ Қарз қўшиш"), KeyboardButton(text="📋 Қарзлар рўйхати"))
-        keyboard.add(KeyboardButton(text="🔍 Қидириш"))
+        keyboard.add(KeyboardButton(text="🔍 Қидириш"), KeyboardButton(text="⚠️ Муддати ўтганлар"))
         if is_owner:
-            keyboard.add(KeyboardButton(text="👥 Ходимлар"), KeyboardButton(text="⚙️ Созламалар"))
+            keyboard.add(KeyboardButton(text="👥 Ходимлар"), KeyboardButton(text="🌟 Обуна"))
             keyboard.add(KeyboardButton(text="📊 Ҳисоботлар (CSV)"))
             
     return keyboard

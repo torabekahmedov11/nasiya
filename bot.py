@@ -7,7 +7,7 @@ from config import BOT_TOKEN
 from database.database import init_db
 
 # Handlers
-from handlers import auth, debts, reports
+from handlers import auth, debts, reports, admin, subscription
 
 logging.basicConfig(level=logging.INFO)
 
@@ -18,6 +18,8 @@ bot = telebot.TeleBot(BOT_TOKEN, state_storage=state_storage, parse_mode="HTML")
 auth.register_handlers(bot)
 debts.register_handlers(bot)
 reports.register_handlers(bot)
+admin.register_handlers(bot)
+subscription.register_handlers(bot)
 
 bot.add_custom_filter(StateFilter(bot))
 

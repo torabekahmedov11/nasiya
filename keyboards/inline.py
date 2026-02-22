@@ -65,9 +65,17 @@ def get_pagination_keyboard(page: int, total_pages: int, search_term: str = None
     return markup
 
 def get_debt_action_keyboard(debt_id: int, locale: str = 'uz_lat'):
-    markup = InlineKeyboardMarkup()
+    markup = InlineKeyboardMarkup(row_width=2)
+    # Payment options
     markup.row(
-        InlineKeyboardButton(text="Pay (To'liq)" if locale == 'uz_lat' else "Тўлаш (Тўлиқ)", callback_data=f"payfull_{debt_id}"),
-        InlineKeyboardButton(text="Qisman to'lash" if locale == 'uz_lat' else "Қисман тўлаш", callback_data=f"paypart_{debt_id}")
+        InlineKeyboardButton(text="💸 To'liq to'lash" if locale == 'uz_lat' else "💸 Тўлиқ тўлаш", callback_data=f"payfull_{debt_id}"),
+        InlineKeyboardButton(text="💳 Qisman to'lash" if locale == 'uz_lat' else "💳 Қисман тўлаш", callback_data=f"paypart_{debt_id}")
+    )
+    # Edit options
+    markup.add(
+        InlineKeyboardButton(text="✏️ Ismni o'zgartirish" if locale == 'uz_lat' else "✏️ Исмни ўзгартириш", callback_data=f"editname_{debt_id}"),
+        InlineKeyboardButton(text="✏️ Telefonni o'zgartirish" if locale == 'uz_lat' else "✏️ Телефонни ўзгартириш", callback_data=f"editphone_{debt_id}"),
+        InlineKeyboardButton(text="✏️ Summani o'zgartirish" if locale == 'uz_lat' else "✏️ Суммани ўзгартириш", callback_data=f"editamount_{debt_id}"),
+        InlineKeyboardButton(text="📅 Sanani o'zgartirish" if locale == 'uz_lat' else "📅 Санани ўзгартириш", callback_data=f"editdeadline_{debt_id}")
     )
     return markup

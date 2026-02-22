@@ -4,7 +4,7 @@ from telebot.types import Message, ReplyKeyboardRemove
 from telebot.handler_backends import State, StatesGroup
 
 from database.database import SessionLocal
-from database.models import Store, Staff
+from database.models import Store, Staff, Tariff
 from keyboards.reply import get_locale_keyboard, get_main_keyboard, get_cancel_keyboard
 
 class RegistrationState(StatesGroup):
@@ -125,12 +125,21 @@ def register_handlers(bot: TeleBot):
                     break
                     
         with SessionLocal() as session:
+            # find trial tariff
+            trial_tariff = session.query(Tariff).filter_by(name="trial").first()
+            tariff_id = trial_tariff.id if trial_tariff else None
+            
+            import datetime
+            sub_end = datetime.datetime.utcnow() + datetime.timedelta(days=3)
+            
             new_store = Store(
                 owner_id=message.from_user.id,
                 phone=phone,
                 unique_id=unique_id,
                 store_name=store_name,
-                locale=locale
+                locale=locale,
+                tariff_id=tariff_id,
+                subscription_end_date=sub_end
             )
             session.add(new_store)
             session.commit()
