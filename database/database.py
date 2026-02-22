@@ -1,14 +1,16 @@
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 from config import DB_URL
 from database.models import Base
 
-engine = create_async_engine(DB_URL, echo=False)
-AsyncSessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+# Force sqlite instead of aiosqlite if DB_URL contains it
+sync_db_url = DB_URL.replace("sqlite+aiosqlite", "sqlite")
+engine = create_engine(sync_db_url, echo=False)
+SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
-async def init_db():
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+def init_db():
+    Base.metadata.create_all(bind=engine)
 
-async def get_session() -> AsyncSession:
-    async with AsyncSessionLocal() as session:
+def get_session():
+    with SessionLocal() as session:
         yield session

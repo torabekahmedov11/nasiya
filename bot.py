@@ -1,8 +1,7 @@
-import asyncio
 import logging
-from aiogram import Bot, Dispatcher
-from aiogram.enums import ParseMode
-from aiogram.client.default import DefaultBotProperties
+import telebot
+from telebot.custom_filters import StateFilter
+from telebot.storage import StateMemoryStorage
 
 from config import BOT_TOKEN
 from database.database import init_db
@@ -12,25 +11,23 @@ from handlers import auth, debts, reports
 
 logging.basicConfig(level=logging.INFO)
 
-async def main():
-    bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
-    dp = Dispatcher()
-    
-    # Initialize DB
-    await init_db()
-    
-    # Register routers
-    dp.include_router(auth.router)
-    dp.include_router(debts.router)
-    dp.include_router(reports.router)
+state_storage = StateMemoryStorage()
+bot = telebot.TeleBot(BOT_TOKEN, state_storage=state_storage, parse_mode="HTML")
+
+# Register handlers
+auth.register_handlers(bot)
+debts.register_handlers(bot)
+reports.register_handlers(bot)
+
+bot.add_custom_filter(StateFilter(bot))
+
+if __name__ == "__main__":
+    init_db()
     
     # Start Scheduler
     from services.scheduler import setup_scheduler
     scheduler = setup_scheduler()
     scheduler.start()
     
-    # Start polling
-    await dp.start_polling(bot)
-
-if __name__ == "__main__":
-    asyncio.run(main())
+    logging.info("Starting bot...")
+    bot.infinity_polling()

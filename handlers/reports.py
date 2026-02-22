@@ -1,60 +1,62 @@
-import os
 import io
-import pandas as pd
+import csv
 from datetime import datetime
-from aiogram import Router, F
-from aiogram.types import Message, BufferedInputFile
-from sqlalchemy import select
+from telebot import TeleBot
+from telebot.types import Message, InputFile
 
-from database.database import AsyncSessionLocal
+from database.database import SessionLocal
 from database.models import Store, Debt
 from handlers.debts import get_user_store
 
-router = Router()
-
-@router.message(F.text.in_(["📊 Hisobotlar (Excel)", "📊 Ҳисоботлар (Excel)"]))
-async def generate_excel_report(message: Message):
-    store, role = await get_user_store(message.from_user.id)
-    if not store or role != "owner":
-        # Only owners can generate reports
-        return
-        
-    await message.answer("Hisobot tayyorlanmoqda..." if store.locale == 'uz_lat' else "Ҳисобот тайёрланмоқда...")
+def register_handlers(bot: TeleBot):
     
-    async with AsyncSessionLocal() as session:
-        query = select(Debt).filter_by(store_id=store.id)
-        result = await session.execute(query)
-        debts = result.scalars().all()
+    @bot.message_handler(func=lambda msg: msg.text in ["📊 Hisobotlar (CSV)", "📊 Ҳисоботлар (CSV)"])
+    def generate_csv_report(message: Message):
+        store, role = get_user_store(message.from_user.id)
+        if not store or role != "owner":
+            return
+            
+        bot.send_message(message.chat.id, "Hisobot tayyorlanmoqda..." if store.locale == 'uz_lat' else "Ҳисобот тайёрланмоқда...")
         
-    if not debts:
-        text = "Qarzlar mavjud emas." if store.locale == 'uz_lat' else "Қарзлар мавжуд эмас."
-        await message.answer(text)
-        return
+        with SessionLocal() as session:
+            debts = session.query(Debt).filter_by(store_id=store.id).all()
+            
+        if not debts:
+            text = "Qarzlar mavjud emas." if store.locale == 'uz_lat' else "Қарзлар мавжуд эмас."
+            bot.send_message(message.chat.id, text)
+            return
+            
+        output = io.StringIO(newline='')
+        writer = csv.writer(output)
         
-    # Create Excel
-    data = []
-    for d in debts:
-        data.append({
-            ("Mijoz Ismi" if store.locale == 'uz_lat' else "Мижоз Исми"): d.client_name,
-            "Telefon": d.client_phone,
-            "Summa": d.amount,
-            "Izoh": d.description,
-            ("Qo'shilgan sana" if store.locale == 'uz_lat' else "Қўшилган сана"): d.created_at.strftime("%Y-%m-%d"),
-            "Muddat": d.deadline.strftime("%Y-%m-%d"),
-            ("Holat" if store.locale == 'uz_lat' else "Ҳолат"): "To'langan" if d.status == 'paid' else "Faol"
-        })
+        headers = [
+            "Mijoz Ismi" if store.locale == 'uz_lat' else "Мижоз Исми",
+            "Telefon",
+            "Summa",
+            "Izoh",
+            "Qo'shilgan sana" if store.locale == 'uz_lat' else "Қўшилган сана",
+            "Muddat",
+            "Holat" if store.locale == 'uz_lat' else "Ҳолат"
+        ]
+        writer.writerow(headers)
         
-    df = pd.DataFrame(data)
-    
-    # Save to memory
-    output = io.BytesIO()
-    with pd.ExcelWriter(output, engine='openpyxl') as writer:
-        df.to_excel(writer, index=False, sheet_name='Qarzlar')
+        for d in debts:
+            writer.writerow([
+                d.client_name,
+                d.client_phone,
+                d.amount,
+                d.description,
+                d.created_at.strftime("%Y-%m-%d"),
+                d.deadline.strftime("%Y-%m-%d"),
+                "To'langan" if d.status == 'paid' else "Faol"
+            ])
+            
+        output.seek(0)
         
-    output.seek(0)
-    
-    file_name = f"Hisobot_{store.store_name}_{datetime.now().strftime('%Y%m%d')}.xlsx"
-    document = BufferedInputFile(output.read(), filename=file_name)
-    
-    caption = "Sizning hisobotingiz tayyor." if store.locale == 'uz_lat' else "Сизнинг ҳисоботингиз тайёр."
-    await message.answer_document(document, caption=caption)
+        file_name = f"Hisobot_{store.store_name}_{datetime.now().strftime('%Y%m%d')}.csv"
+        # PyTelegramBotAPI uses InputFile directly from BytesIO or reading file
+        bio = io.BytesIO(output.getvalue().encode('utf-8-sig'))
+        bio.name = file_name
+        
+        caption = "Sizning hisobotingiz tayyor (CSV formatida)." if store.locale == 'uz_lat' else "Сизнинг ҳисоботингиз тайёр (CSV форматида)."
+        bot.send_document(message.chat.id, bio, caption=caption)
