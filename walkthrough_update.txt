@@ -1,0 +1,22 @@
+## ?? Version 3 (V3) Yangilanishlari (2026-02-22)
+
+Bot yanada takomillashtirilib ishlab chiqildi va asosiy amaliyotlar eng so‘nggi talablar asosida yakuniga yetkazildi:
+
+1. **Qarz qo‘shishni aqlli himoyalash:**
+   - Bir do‘kon ichida **bir xil ism** yoki **bir xil raqamli** faol qarz yaratish bloklandi. Agar shunday xolat aniqlansa bot oldin eski qarzini to'lashini eslatib qaytaradi.
+   - Qarzga **izoh (description)** qo‘shish ixtiyoriyga aylantirildi. Bitta tugma bilan izohni o'tkazib yuborish mumkin.
+
+2. **Muddat O'tganlar (Bulk SMS & Auto SMS):**
+   - **Barchasiga SMS Yuborish:** Muddat o'tganlar ro'yxatida barcha qarzdorlarga birgina tugma orqali ogohlantirish SMS larini (tarif SMS limitidan kelib chiqib) yuborish imkoniyati qo‘shildi.
+   - **Avto-Bildirishnoma:** Har kuni doimiy orqa fonda ishlab, muddati o'tganlarga avtomatik SMS tayyorlash mexanizmi yo‘lga qo‘yildi.
+   - Telegram cheklovlari (telefon raqam orqali botni birinchi bo'lib yozish) tufayli, mijozlarga jo'natiladigan SMS matni ichiga botga kirish ssilkasi qo'shildi (Batafsil: @NasiyaDaftariBot).
+
+3. **Kengaytirilgan Admin Panel:**
+   - Do‘konlar bo‘yicha to‘liq nazorat paneliga ega bo'ldi. Admin endi barcha do‘konlarni (?? Faol / ?? Bloklangan) ko‘rishi mumkin.
+   - Do‘konga alohida **+ SMS limit** qo'shib berish yoki ayirish imkoni kiritildi.
+   - Do‘konlarni istalgan oy muddatiga (masalan: +6 oylik obuna) uzaytirish boshqaruvi tizimga qulaylashtirildi.
+   - Yomon ishlatgan do'konlarini butunlay bloklab qo‘yish paneli ishlaydi.
+
+4. **[HACK] Server Deployment (PythonAnywhere):**
+   - Barcha jarayonlarning Github authentifikatsiyasi to'siqlaridan aylanib o'tib, bot **PythonAnywhere** bulutli serveriga to'g'ridan to'g'ri API orqali joylashtirildi va 24/7 ishga tushirildi!
+   - Siz tomondan tasdiqlangan khmedoff.096@gmail.com pochtasiga asoslangan hisob yaratildi va kodlar yuklanib ishga tushirildi.

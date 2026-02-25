@@ -3,8 +3,12 @@ from sqlalchemy.orm import sessionmaker
 from config import DB_URL
 from database.models import Base, Tariff
 
-# Force sqlite instead of aiosqlite if DB_URL contains it
-sync_db_url = DB_URL.replace("sqlite+aiosqlite", "sqlite")
+# Force sqlite instead of aiosqlite IF it is a local sqlite path, otherwise use DB_URL as is (e.g. for PostgreSQL)
+if DB_URL.startswith("sqlite"):
+    sync_db_url = DB_URL.replace("sqlite+aiosqlite", "sqlite")
+else:
+    sync_db_url = DB_URL
+
 engine = create_engine(sync_db_url, echo=False)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
